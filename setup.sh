@@ -27,15 +27,23 @@ configure_hooks() {
     python3 -I "$root/scripts/claude_hooks.py" "$1"
 }
 usage() {
-    echo 'Usage: ./setup.sh [check|install [--manual]|uninstall]' >&2
+    echo 'Usage: ./setup.sh [check|install [--manual] [--with-atuin]|uninstall]' >&2
     exit 2
 }
-[ "$#" -le 2 ] || usage
-if [ "$#" -eq 2 ]; then
-    [ "$1" = install ] && [ "$2" = --manual ] || usage
-fi
+action=${1:-check}
+if [ "$#" -gt 0 ]; then shift; fi
+manual=no
+history=ask
+for option in "$@"; do
+    [ "$action" = install ] || usage
+    case "$option" in
+        --manual) manual=yes ;;
+        --with-atuin) history=install ;;
+        *) usage ;;
+    esac
+done
 
-case "${1:-check}" in
+case "$action" in
     check)
         missing=0
         for tool in git python3 claude codex; do
@@ -50,11 +58,7 @@ case "${1:-check}" in
             echo 'Python 3.9 or newer is required.'
             missing=1
         fi
-        if command -v atuin >/dev/null; then
-            echo 'Atuin found. Check /mcp in Codex for the connection.'
-        else
-            echo 'Atuin unavailable. Live reading still works.'
-        fi
+        python3 -I "$root/scripts/atuin_setup.py" check
         if linked "$skill_link" "$skill" && linked "$cli_link" "$cli"; then
             echo 'Both links point to this checkout.'
         else
@@ -68,18 +72,19 @@ case "${1:-check}" in
         preflight "$skill_link" "$skill"
         preflight "$cli_link" "$cli"
         mkdir -p "$(dirname "$skill_link")" "$(dirname "$cli_link")"
-        if [ "${2:-}" = --manual ]; then
+        if [ "$manual" = yes ]; then
             if linked "$cli_link" "$cli"; then configure_hooks uninstall; fi
         else
             configure_hooks install
         fi
         link_once "$skill_link" "$skill"
         link_once "$cli_link" "$cli"
-        echo "Start a new Claude Code session and a new Codex chat. Try \$claude-monitor."
+        echo 'ccmonitor installed. Start new Claude Code and Codex sessions after setup.'
         case ":$PATH:" in
             *":$HOME/.local/bin:"*) ;;
             *) echo 'Use ~/.local/bin/ccmonitor or add ~/.local/bin to PATH.' ;;
         esac
+        python3 -I -u "$root/scripts/atuin_setup.py" "$history"
         ;;
     uninstall)
         if linked "$cli_link" "$cli"; then configure_hooks uninstall; fi

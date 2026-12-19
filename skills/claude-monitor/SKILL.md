@@ -43,10 +43,12 @@ the staged and unstaged diffs for relevant paths, and reported tests. Other
 people and sessions may have made changes. Distinguish observed changes from
 Claude's stated plans and avoid assigning authorship without evidence.
 
-For earlier context, use Atuin MCP if available. Prefer `atuin_threads_read` with
-the separate `sessionId` UUID. Check the returned agent, session ID and directory.
-For a historical topic use `atuin_threads_search` or `atuin_threads_list` scoped to
-Claude Code and this project. Identify historical findings as such. If the live
+For earlier context, use Codex's Atuin MCP connection if available. Claude Code
+doesn't need an Atuin connection. Pass the selected row's `sessionId` UUID as
+`session_id` to `atuin_threads_read`. Check the returned agent, session ID and
+directory. For a historical topic, call `atuin_threads_search` or
+`atuin_threads_list` with `harness` set to `claude-code` and `cwd` set to the
+project directory. Identify historical findings as such. If the live
 transcript is empty or capture lags, say what is missing. Do not substitute a
 different recent conversation or expose unrelated history.
 

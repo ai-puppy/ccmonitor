@@ -14,21 +14,26 @@ That's an example of the conversation this project is designed for. The skill gu
 
 Use a checkout you trust. You'll need Git, Python 3.9+, Codex CLI and a recent Claude Code with `claude agents --json` and local [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging). Sign in to the two CLIs independently. The helper uses the Python standard library.
 
-Run these commands from the ccmonitor checkout.
+From the ccmonitor checkout, run the installer once on each Mac.
 
 ```sh
-./setup.sh check
 ./setup.sh install
+./setup.sh check
 ```
+
+**Want Codex to remember earlier Claude conversations?** Answer `y` when the installer offers Atuin history. The installer adds search access to Codex only. A second question lets you import past Claude Code chats from all projects on this Mac. Press Enter to skip either choice. You can always use live monitoring without Atuin.
+
+Restart both CLIs after installation. From then on, start `claude` and `codex` normally. There is no per-session setup command.
 
 The installer links the [Codex skill](skills/claude-monitor/SKILL.md) at `~/.agents/skills/claude-monitor` and the command at `~/.local/bin/ccmonitor`. It also adds two [Claude Code hooks](https://code.claude.com/docs/en/hooks#sessionstart) to the active profile’s `settings.json` (normally `~/.claude/settings.json`). Existing hooks and permission settings are preserved. The checkout must stay in place.
 
 | Command | Effect |
 | --- | --- |
 | `./setup.sh install` | Install or update the links and automatically register new Claude sessions |
+| `./setup.sh install --with-atuin` | Include Atuin history for Codex, or retry setup after an earlier install |
 | `./setup.sh install --manual` | Keep the links and turn off automatic registration for future sessions |
-| `./setup.sh check` | Inspect dependencies, links and hook configuration |
-| `./setup.sh uninstall` | Remove this checkout's hooks and links |
+| `./setup.sh check` | Inspect dependencies, links, hooks and Codex's local Atuin registration |
+| `./setup.sh uninstall` | Remove this checkout's hooks and links. Atuin, its recording settings, history and MCP registrations remain in place |
 
 To upgrade an earlier install, run `git pull --ff-only`, then rerun `./setup.sh install` once on **each Mac**. Start fresh Claude Code and Codex sessions. If you use `CLAUDE_CONFIG_DIR`, use the same profile during installation and removal.
 
@@ -59,18 +64,16 @@ A timed watch is a series of checks during an active Codex turn. It can use mode
 
 To troubleshoot, run `ccmonitor list` and then `ccmonitor read 'TARGET'` using the complete `target` value returned by the list. If the CLI is outside your PATH, use `~/.local/bin/ccmonitor`. Check both terminals use the same Claude profile. A new session may need its first prompt before it appears.
 
-### Optional history with Atuin
+### How Codex can search Claude history
 
-If you want Codex to look up old Claude conversations, [set up Threads](https://docs.atuin.sh/latest/ai/threads/) on that Mac. A local setup with just Codex connected can start with the following commands.
+When you opt in, the installer uses the Atuin CLI on your PATH or runs `brew install atuin` if it is missing. It runs **`atuin threads setup codex`**. After restarting Codex, check `/mcp` for Atuin.
 
-```sh
-brew install atuin
-atuin threads setup codex
-```
+- **Who can search?** Only Codex gets a new Atuin MCP connection. ccmonitor never adds Atuin to Claude Code. Existing connections are preserved. If Claude already has Atuin, review its `/mcp` settings separately.
+- **What gets saved?** [Atuin Threads](https://docs.atuin.sh/latest/ai/threads/) runs in the background and captures new conversations across all supported agents, including Claude Code and Codex. Resuming a chat can capture earlier messages too. Codex can also query shell history and command output saved by Atuin.
+- **What about old chats?** The installer skips Atuin's automatic prompt to import Codex history. If you choose to import Claude history, it runs `atuin threads import --harness claude-code`. You can run that command later. Importing chats gives Claude no new search access.
+- **Where does history go?** Fresh installs keep history local by default. Existing sync and Hub rules can upload new and imported chats. Review [Atuin's capture settings](https://docs.atuin.sh/latest/ai/threads/#whats-captured) before enabling history for sensitive projects.
 
-This limits new MCP registration to Codex. Atuin's ongoing capture covers **all supported agents**. Review existing sync and Hub settings before enabling capture. On a fresh install, decline cloud sync to keep the index local. Old Claude history is a separate opt-in with `atuin threads import --harness claude-code`. Restart Codex and check `/mcp`.
-
-Atuin can record tool inputs, outputs and diffs, and its MCP server can expose other recorded history. Read its [capture controls](https://docs.atuin.sh/latest/ai/threads/#whats-captured) before importing private repositories. ccmonitor never installs Atuin or changes its settings.
+If setup runs without an interactive terminal, use `--with-atuin` to opt in. Noninteractive installs skip old conversation imports. You can combine the flag with `--manual`.
 
 ## Experimental messages
 

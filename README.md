@@ -70,7 +70,7 @@ To troubleshoot, run `ccmonitor list` and then `ccmonitor read 'TARGET'` using t
 
 ### Claude is open but Codex asks about the sandbox
 
-On macOS, the [Codex sandbox](https://learn.chatgpt.com/docs/agent-approvals-security) can block the local connection that Claude uses to list sessions. Even a registered session can be invisible. A prompt for `ccmonitor list` means Codex is still finding the terminal.
+On macOS, the [Codex sandbox](https://learn.chatgpt.com/docs/agent-approvals-security) can block the local connection that Claude uses to list sessions. Claude may still list background jobs while your interactive terminal is missing. If no interactive sessions are visible in the sandbox, ccmonitor warns that the result is inconclusive. Background jobs are never selected for messaging.
 
 1. Review the command. If it is just `~/.local/bin/ccmonitor list` and your policy allows it, choose **Yes, proceed** to allow that lookup once.
 2. Look for your project and `"messaging": true`. An empty conversation is fine. You can also check with `ccmonitor list` from a regular terminal in the same project.

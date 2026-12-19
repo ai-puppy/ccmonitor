@@ -233,9 +233,16 @@ class MonitorTests(unittest.TestCase):
         self.assertFalse(rows[0]["messaging"])
 
     def test_sandbox_empty_listing_is_inconclusive_and_cannot_send(self):
+        self.assert_inconclusive_listing()
+
+    def test_sandbox_background_only_cannot_verify_an_interactive_target(self):
+        # Even a background row with the same identifiers cannot be the recipient.
+        self.assert_inconclusive_listing(dict(self.row, kind="background"))
+
+    def assert_inconclusive_listing(self, *rows):
         listener = self.listen()
         self.invoke("enable")
-        self.set_rows()
+        self.set_rows(*rows)
         self.assertEqual(self.invoke("list"), [])
         self.env["CODEX_SANDBOX"] = "seatbelt"
         for args in (
@@ -245,6 +252,7 @@ class MonitorTests(unittest.TestCase):
         ):
             error = self.invoke(*args, text="Do not deliver", ok=False)
             self.assertIn("Codex macOS sandbox", error)
+            self.assertEqual("background" in error, bool(rows))
             self.assertIn("ccmonitor list", error)
             self.assertIn("No message was sent", error)
         listener.setblocking(False)
@@ -253,7 +261,8 @@ class MonitorTests(unittest.TestCase):
 
     def test_sandbox_still_filters_visible_sessions_by_worktree(self):
         self.env["CODEX_SANDBOX"] = "seatbelt"
-        self.assertEqual(self.invoke("list")[0]["target"], self.target)
+        self.set_rows(dict(self.row, kind="background"), self.row)
+        self.assertEqual([r["target"] for r in self.invoke("list")], [self.target])
         self.set_rows(dict(self.row, cwd=str(self.home)))
         self.assertEqual(self.invoke("list"), [])
         self.assertNotIn("sandbox", self.invoke("read", self.target, ok=False))

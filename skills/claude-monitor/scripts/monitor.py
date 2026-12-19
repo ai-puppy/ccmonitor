@@ -34,14 +34,24 @@ def sessions():
     result = subprocess.run(
         ["claude", "agents", "--json"], capture_output=True, timeout=12, check=False
     )
-    rows = None if result.returncode else json.loads(result.stdout)
-    # On macOS a blocked connection to Claude's local daemon can look like
-    # a successful empty inventory. Check before filtering by worktree.
-    sandboxed = os.environ.get("CODEX_SANDBOX") == "seatbelt"
-    if sandboxed and (result.returncode or rows == []):
+    rows = [] if result.returncode else json.loads(result.stdout)
+    if not isinstance(rows, list):
+        raise TypeError("Unexpected Claude session listing.")
+    interactive = [
+        row
+        for row in rows
+        if isinstance(row, dict) and row.get("kind") == "interactive"
+    ]
+    # Background jobs can remain visible when the sandbox blocks Claude's
+    # live session service. Check before filtering interactive rows by worktree.
+    if not interactive and os.environ.get("CODEX_SANDBOX") == "seatbelt":
+        background = any(
+            isinstance(row, dict) and row.get("kind") == "background" for row in rows
+        )
+        detail = "Claude still reports background jobs. " if background else ""
         raise ValueError(
-            "Could not verify live sessions in the Codex macOS sandbox. "
-            "It may block Claude's local session service. If Claude is open here, "
+            "Could not verify interactive sessions in the Codex macOS sandbox. "
+            f"{detail}The sandbox may block Claude's local service. If Claude is open here, "
             "request one-time approval for ~/.local/bin/ccmonitor list outside "
             "the sandbox. No message was sent."
         )
@@ -49,11 +59,7 @@ def sessions():
         raise ValueError(
             "Cannot list sessions. Check 'claude agents --json' in this terminal."
         )
-    if not isinstance(rows, list):
-        raise TypeError("Unexpected Claude session listing.")
-    for row in rows:
-        if not isinstance(row, dict) or row.get("kind") != "interactive":
-            continue
+    for row in interactive:
         sid, pid, start = row.get("sessionId"), row.get("pid"), row.get("startedAt")
         if not valid_id(sid) or not all(type(n) is int and n > 0 for n in (pid, start)):
             continue

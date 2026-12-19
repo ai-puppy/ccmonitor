@@ -1,0 +1,4 @@
+interface:
+  display_name: "Claude Monitor"
+  short_description: "Follow Claude Code and check changes against your goal"
+  default_prompt: "Use $claude-monitor to explain what Claude Code is doing and flag any drift from my goal."

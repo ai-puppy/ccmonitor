@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+*.jsonl*
+*.sqlite*
+*.log
+.local/
+
+.ruff_cache/
+.claude/
+.codex/
+*.bundle

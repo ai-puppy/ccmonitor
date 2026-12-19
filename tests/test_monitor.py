@@ -157,12 +157,39 @@ class MonitorTests(unittest.TestCase):
         updated = json.loads(first)
         self.assertEqual(len(updated["hooks"]["SessionStart"]), 2)
         self.assertEqual(len(updated["hooks"]["SessionEnd"]), 1)
+        self.assertEqual(updated["hooks"]["SessionStart"][1]["hooks"][0]["timeout"], 30)
+        self.assertEqual(updated["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3)
         self.assertFalse((self.home / ".claude/settings.json").exists())
         updated["env"]["AFTER"] = "added later"
         path.write_text(json.dumps(updated))
         self.invoke("uninstall", program=SETUP)
         cfg["env"]["AFTER"] = "added later"
         self.assertEqual(json.loads(path.read_text()), cfg)
+
+    def test_upgrade_only_changes_old_ccmonitor_start_timeout(self):
+        (self.harness / "codex").symlink_to(self.harness / "claude")
+        path = self.home / ".claude/settings.json"
+        command = 'exec python3 -I "$HOME/.local/bin/ccmonitor" hook'
+        old = {"type": "command", "command": command, "timeout": 3}
+        other = {"type": "command", "command": "echo unrelated", "timeout": 3}
+        start = {"matcher": "^(startup|resume|clear|fork)$", "hooks": [other, old]}
+        end = {"hooks": [old.copy()]}
+        config = {"hooks": {"SessionStart": [start], "SessionEnd": [end]}}
+        path.write_text(json.dumps(config))
+        self.assertIn("Old 3-second", self.invoke("check", program=SETUP))
+        self.assertEqual(json.loads(path.read_text()), config)
+        self.invoke("install", program=SETUP)
+        old["timeout"] = 30
+        self.assertEqual(json.loads(path.read_text()), config)
+        self.assertIn("30 seconds", self.invoke("check", program=SETUP))
+        first = path.read_bytes()
+        self.invoke("install", program=SETUP)
+        self.assertEqual(path.read_bytes(), first)
+
+        old["timeout"] = 60
+        path.write_text(json.dumps(config))
+        self.invoke("install", program=SETUP)
+        self.assertEqual(json.loads(path.read_text()), config)
 
     def test_manual_mode_and_refusal_to_clobber_settings(self):
         path = self.home / ".claude/settings.json"

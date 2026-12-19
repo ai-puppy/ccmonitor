@@ -37,6 +37,8 @@ The installer links the [Codex skill](skills/claude-monitor/SKILL.md) at `~/.age
 
 To upgrade an earlier install, run `git pull --ff-only`, then rerun `./setup.sh install` once on **each Mac**. Start fresh Claude Code and Codex sessions. If you use `CLAUDE_CONFIG_DIR`, use the same profile during installation and removal.
 
+If auto-registration timed out at startup, the installer updates ccmonitor's old 3-second `SessionStart` limit to 30 seconds in Claude's settings. Pulling the code alone leaves the old limit in place. Run `./setup.sh check` to see the configured limit. Claude continues as soon as the hook finishes. The exit hook still has a 3-second limit.
+
 ### Try it in a project
 
 Open two terminals in the same Git worktree. In the first, run `claude --name timer` and give Claude a task. In the second, run `codex` and try any of these prompts.

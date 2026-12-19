@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 COMMAND = 'exec python3 -I "$HOME/.local/bin/ccmonitor" hook'
-EVENTS = ("SessionStart", "SessionEnd")
+TIMEOUTS = {"SessionStart": 30, "SessionEnd": 3}
+OLD_START_TIMEOUT = 3
 
 
 def unique_keys(items):
@@ -32,9 +33,9 @@ def update(path, action):
     if action == "install" and config.get("disableAllHooks"):
         raise ValueError("Claude hooks are disabled. Use ./setup.sh install --manual.")
     hooks = config.get("hooks", {})
-    installed = []
+    installed = {}
     changed = False
-    for event in EVENTS:
+    for event, timeout in TIMEOUTS.items():
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
             raise TypeError(f"Unexpected {event} format. Expected an array.")
@@ -51,8 +52,14 @@ def update(path, action):
             ]
             if not ours:
                 continue
-            installed.append(event)
-            if action == "uninstall":
+            installed[event] = ours[0].get("timeout")
+            if action == "install" and event == "SessionStart":
+                # Upgrade the original default in place. Keep user overrides.
+                for hook in ours:
+                    if hook.get("timeout") == OLD_START_TIMEOUT:
+                        hook["timeout"] = timeout
+                        changed = True
+            elif action == "uninstall":
                 changed = True
                 group["hooks"] = [h for h in commands if h not in ours]
                 if not group["hooks"]:
@@ -60,7 +67,9 @@ def update(path, action):
                 if not groups:
                     del hooks[event]
         if action == "install" and event not in installed:
-            group = {"hooks": [{"type": "command", "command": COMMAND, "timeout": 3}]}
+            group = {
+                "hooks": [{"type": "command", "command": COMMAND, "timeout": timeout}]
+            }
             if event == "SessionStart":
                 group["matcher"] = "^(startup|resume|clear|fork)$"
             hooks.setdefault(event, []).append(group)
@@ -69,7 +78,12 @@ def update(path, action):
     if action == "check":
         if config.get("disableAllHooks"):
             return "Auto-registration unavailable (Claude hooks disabled)."
-        if all(event in installed for event in EVENTS):
+        if all(event in installed for event in TIMEOUTS):
+            timeout = installed["SessionStart"]
+            if timeout == OLD_START_TIMEOUT:
+                return "Old 3-second SessionStart timeout. Run ./setup.sh install to upgrade."
+            if isinstance(timeout, (int, float)):
+                return f"Auto-registration hooks installed. SessionStart timeout is {timeout} seconds."
             return "Auto-registration hooks installed."
         if installed:
             return "Hook setup incomplete. Run ./setup.sh install to repair."

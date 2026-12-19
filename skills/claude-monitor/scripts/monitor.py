@@ -101,10 +101,7 @@ def recent(sid, limit):
         if not p.parent.is_symlink() and not p.is_symlink() and p.is_file()
     ]
     if not paths:
-        return {
-            "events": [],
-            "note": "No local transcript yet. Check Atuin for this exact ID.",
-        }
+        return {"events": []}
     if len(paths) != 1:
         raise ValueError(
             "Multiple transcript files match this session. Refusing to guess."
@@ -210,7 +207,16 @@ def run(args):
         return inbox.enable(rows)
     session = select(rows, args.target)
     if args.command == "read":
-        return {**session, **recent(session["sessionId"], args.limit)}
+        result = recent(session["sessionId"], args.limit)
+        messaging = inbox.enabled(session)
+        if not result["events"]:
+            result["note"] = (
+                "No recent turns available. This session has a registered inbox. "
+                "An approved first prompt can use ccmonitor send on this target."
+                if messaging
+                else "No recent turns available. This session has no verified inbox."
+            )
+        return {**session, "messaging": messaging, **result}
     raise ValueError("Unknown command")
 
 

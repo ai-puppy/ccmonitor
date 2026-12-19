@@ -371,9 +371,37 @@ class MonitorTests(unittest.TestCase):
         self.assertTrue(last["truncated"])
 
     def test_missing_and_linked_transcripts(self):
-        self.assertEqual(self.invoke("read", self.target)["events"], [])
+        result = self.invoke("read", self.target)
+        self.assertEqual(result["events"], [])
+        self.assertFalse(result["messaging"])
         self.transcript.symlink_to(self.home / "list.json")
         self.assertIn("note", self.invoke("read", self.target))
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires macOS peer process check")
+    def test_first_prompt_goes_to_idle_registered_terminal_without_history(self):
+        listener = self.listen()
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.set_rows(dict(self.row, status="idle", waitingFor=None))
+        self.hook()
+        target = self.invoke("list")[0]["target"]
+        for _ in range(2):  # A transcript can be absent or present but empty.
+            state = self.invoke("read", target)
+            self.assertEqual(state["events"], [])
+            self.assertTrue(state["messaging"])
+            self.assertEqual(state["target"], self.target)
+            self.transcript.touch()
+        listener.setblocking(False)
+        with self.assertRaises(BlockingIOError):
+            listener.accept()
+        listener.settimeout(2)
+        prompt = "Check project status. Make no changes."
+        self.invoke("send", target, "--confirm", text=prompt)
+        with listener.accept()[0] as conn:
+            message = json.loads(conn.recv(8192))["message"]
+        self.assertEqual(message["content"], "[Codex via ccmonitor] " + prompt)
+        self.assertFalse(self.transcript.read_bytes())
+        self.invoke("disable")
+        self.assertFalse(self.invoke("read", target)["messaging"])
 
     def test_no_accidental_send(self):
         self.invoke("send", self.target, text="message", ok=False)

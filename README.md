@@ -41,15 +41,17 @@ If auto-registration timed out at startup, the installer updates ccmonitor's old
 
 ### Try it in a project
 
-Open two terminals in the same Git worktree. In the first, run `claude --name timer` and give Claude a task. In the second, run `codex` and try any of these prompts.
+Open two terminals in the same Git worktree. In the first, run `claude --name timer`. You can leave it at the empty prompt. In the second, run `codex` and try any of these prompts.
 
 ```text
+$claude-monitor Ask timer to check this project's status. Read only. Show me the draft first.
+$claude-monitor Send "Check the project's status and summarize any blockers. Make no changes." to timer.
 $claude-monitor Follow timer. Explain the last thing Claude asked me.
 $claude-monitor Watch timer for ten minutes. Flag changes outside the recording UI.
 $claude-monitor Draft a short correction. Let me review it first.
 ```
 
-For a new task you can also start in Codex and ask it to draft Claude's first instruction. Use the draft in the other terminal. Neither terminal needs to take control of the desktop.
+For a first task, Codex can draft a prompt, get your approval and use `ccmonitor send` to reach the open terminal. An empty transcript is normal. A prompt to run [`claude -p`](https://code.claude.com/docs/en/cli-reference) would start a separate noninteractive run. Decline that command if you want the existing terminal. Neither terminal needs to take control of the desktop.
 
 If several Claude sessions match, Codex asks you to pick one. A name helps you recognize a session. The helper checks the exact session UUID, process ID and start time on every read and send. The choice lives in the current Codex chat. After a restart or a switch to another worktree, select again.
 

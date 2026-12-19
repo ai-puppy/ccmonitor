@@ -23,6 +23,18 @@ unlink_ours() {
     if linked "$1" "$2"; then unlink "$1"; fi
 }
 
+configure_hooks() {
+    python3 -I "$root/scripts/claude_hooks.py" "$1"
+}
+usage() {
+    echo 'Usage: ./setup.sh [check|install [--manual]|uninstall]' >&2
+    exit 2
+}
+[ "$#" -le 2 ] || usage
+if [ "$#" -eq 2 ]; then
+    [ "$1" = install ] && [ "$2" = --manual ] || usage
+fi
+
 case "${1:-check}" in
     check)
         missing=0
@@ -48,6 +60,7 @@ case "${1:-check}" in
         else
             echo 'This checkout is not fully linked.'
         fi
+        configure_hooks check || missing=1
         exit "$missing"
         ;;
     install)
@@ -55,21 +68,26 @@ case "${1:-check}" in
         preflight "$skill_link" "$skill"
         preflight "$cli_link" "$cli"
         mkdir -p "$(dirname "$skill_link")" "$(dirname "$cli_link")"
+        if [ "${2:-}" = --manual ]; then
+            if linked "$cli_link" "$cli"; then configure_hooks uninstall; fi
+        else
+            configure_hooks install
+        fi
         link_once "$skill_link" "$skill"
         link_once "$cli_link" "$cli"
-        echo "Start a new Codex chat and try \$claude-monitor."
+        echo "Start a new Claude Code session and a new Codex chat. Try \$claude-monitor."
         case ":$PATH:" in
             *":$HOME/.local/bin:"*) ;;
             *) echo 'Use ~/.local/bin/ccmonitor or add ~/.local/bin to PATH.' ;;
         esac
         ;;
     uninstall)
+        if linked "$cli_link" "$cli"; then configure_hooks uninstall; fi
         unlink_ours "$skill_link" "$skill"
         unlink_ours "$cli_link" "$cli"
         echo 'Removed links owned by this checkout.'
         ;;
     *)
-        echo 'Usage: ./setup.sh [check|install|uninstall]' >&2
-        exit 2
+        usage
         ;;
 esac

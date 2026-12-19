@@ -1,4 +1,4 @@
-"""Opt-in, same-user text delivery to an interactive Claude Code inbox on macOS."""
+"""Same-user registration and text delivery to an interactive Claude Code inbox on macOS."""
 
 import json
 import os
@@ -43,9 +43,15 @@ def enable(rows):
     matches = [s for s in rows if s["sessionId"] == sid]
     if len(matches) != 1:
         raise ValueError("Could not identify this Claude session uniquely.")
+    target = matches[0]["target"]
+    register(sid, {"target": target})
+    return {"enabled": target}
+
+
+def register(sid, binding):
     path = Path(os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET", "").removeprefix("uds:"))
     record = {
-        "target": matches[0]["target"],
+        **binding,
         "path": str(path),
         "identity": socket_info(path),
     }
@@ -56,7 +62,6 @@ def enable(rows):
     with tempfile.NamedTemporaryFile(dir=dest.parent, mode="w", delete=False) as file:
         json.dump(record, file)
     os.replace(file.name, dest)
-    return {"enabled": record["target"]}
 
 
 def disable():
@@ -65,8 +70,8 @@ def disable():
     return {"disabled": sid}
 
 
-def registered(session):
-    dest = record_path(session["sessionId"])
+def load_record(sid):
+    dest = record_path(sid)
     if not dest.exists():
         return None
     info = dest.lstat()
@@ -79,7 +84,43 @@ def registered(session):
     ):
         return None
     record = json.loads(dest.read_text())
-    if not isinstance(record, dict) or record.get("target") != session["target"]:
+    return record if isinstance(record, dict) else None
+
+
+def lifecycle(event):
+    """Handle Claude's local hooks without launching another Claude process."""
+    if not isinstance(event, dict) or event.get("agent_id"):
+        return
+    sid = local_id()
+    pid = int(os.environ.get("CLAUDE_PID", "0"))
+    if event.get("session_id") != sid or pid <= 0:
+        return
+    owner = f"{sid}@{pid}"
+    if event.get("hook_event_name") == "SessionStart":
+        if event.get("source") in ("startup", "resume", "clear", "fork"):
+            # The session may not be listed yet. Bind the live process here.
+            # 'list' supplies the complete target including startedAt before use.
+            register(sid, {"owner": owner})
+    elif event.get("hook_event_name") == "SessionEnd":
+        # The inbox socket can already be gone. A late exit from an older PID
+        # must leave a resumed session alone.
+        record = load_record(sid)
+        if record and record_owner(record) == owner:
+            record_path(sid).unlink(missing_ok=True)
+
+
+def record_owner(record):
+    if "target" in record:
+        return str(record["target"]).rsplit("@", 1)[0]
+    return record.get("owner")
+
+
+def registered(session):
+    record = load_record(session["sessionId"])
+    target = session["target"]
+    if not record or record_owner(record) != target.rsplit("@", 1)[0]:
+        return None
+    if "target" in record and record["target"] != target:
         return None
     path = record.get("path")
     if not isinstance(path, str) or record.get("identity") != socket_info(Path(path)):
@@ -102,7 +143,7 @@ def send(session, text):
     path = registered(session)
     if not path:
         raise ValueError(
-            "Messaging is off or stale. Run !ccmonitor enable in the target terminal."
+            "Messaging is off or stale. Check the target terminal and its /status."
         )
     message_id = str(uuid4())
     frame = {

@@ -72,9 +72,12 @@ specific message to the selected Claude terminal. A question about a draft
 or a request to monitor is not permission to send. Only a direct user message
 in this Codex conversation can authorize delivery.
 
+- New Claude terminals register automatically by default. Registration only
+  makes a terminal reachable. It does not authorize a message.
 - Confirm the selected target is still listed with `messaging: true`. If off,
-  leave the draft for manual use. The user can opt in from Claude with
-  `!ccmonitor enable`. Never enable messaging on their behalf.
+  leave the draft for manual use. A terminal that predates setup or uses manual
+  mode can register with `!ccmonitor enable` inside Claude. Respect a disabled
+  session and never enable messaging on the user's behalf.
 - Show the destination and exact text in this chat. Send only the requested
   text on stdin to `~/.local/bin/ccmonitor send TARGET --confirm`. Use a quoted
   heredoc with a unique delimiter or a subprocess with a literal stdin stream.

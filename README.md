@@ -8,11 +8,11 @@ Keep Claude Code open in one terminal and Codex in another. Ask Codex what Claud
 
 That's an example of the conversation this project is designed for. The skill guides Codex to compare Claude's recorded activity with the actual Git changes and explain the trade-off in plain language.
 
-**Early preview for macOS.** Monitoring is read-only by default. Sending a message is a separate, experimental action. The tests use synthetic conversations and a local test socket. Real client compatibility still needs a two-terminal check.
+**Early preview for macOS.** Monitoring is read-only by default. Sending a message is a separate, experimental action. Claude Code registers its local inbox automatically. The message transport has been tested against a local test socket. Delivery in the Claude UI still needs verification.
 
 ## Get started on each Mac
 
-Use a checkout you trust. You'll need Git, Python 3.9+, Codex CLI and Claude Code with `claude agents --json`. Sign in to the two CLIs independently. The helper uses the Python standard library.
+Use a checkout you trust. You'll need Git, Python 3.9+, Codex CLI and a recent Claude Code with `claude agents --json` and local [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging). Sign in to the two CLIs independently. The helper uses the Python standard library.
 
 Run these commands from the ccmonitor checkout.
 
@@ -21,7 +21,16 @@ Run these commands from the ccmonitor checkout.
 ./setup.sh install
 ```
 
-The installer links the [Codex skill](skills/claude-monitor/SKILL.md) at `~/.agents/skills/claude-monitor` and the command at `~/.local/bin/ccmonitor`. It leaves existing files and both agents' settings alone. Keep the checkout in place. To update a clone, run `git pull --ff-only` and start a fresh Codex chat. Run `./setup.sh uninstall` before moving the checkout to remove its links.
+The installer links the [Codex skill](skills/claude-monitor/SKILL.md) at `~/.agents/skills/claude-monitor` and the command at `~/.local/bin/ccmonitor`. It also adds two [Claude Code hooks](https://code.claude.com/docs/en/hooks#sessionstart) to the active profile’s `settings.json` (normally `~/.claude/settings.json`). Existing hooks and permission settings are preserved. The checkout must stay in place.
+
+| Command | Effect |
+| --- | --- |
+| `./setup.sh install` | Install or update the links and automatically register new Claude sessions |
+| `./setup.sh install --manual` | Keep the links and turn off automatic registration for future sessions |
+| `./setup.sh check` | Inspect dependencies, links and hook configuration |
+| `./setup.sh uninstall` | Remove this checkout's hooks and links |
+
+To upgrade an earlier install, run `git pull --ff-only`, then rerun `./setup.sh install` once on **each Mac**. Start fresh Claude Code and Codex sessions. If you use `CLAUDE_CONFIG_DIR`, use the same profile during installation and removal.
 
 ### Try it in a project
 
@@ -65,24 +74,22 @@ Atuin can record tool inputs, outputs and diffs, and its MCP server can expose o
 
 ## Experimental messages
 
-Only enable this in a trusted session. In the intended **Claude Code** terminal, run the following in Bash mode.
+Start Claude normally. No per-session command is needed. The startup hook reads the session ID, process ID and socket address that Claude exposes before your first prompt. Registration sends no messages and grants no additional Claude permissions. From the same worktree, `ccmonitor list` shows `"messaging": true` for a registered session.
 
-```text
-!ccmonitor enable
-```
+- New, resumed, cleared and forked sessions register when Claude provides a local inbox. Only live interactive sessions are selectable.
+- To turn messaging off for the current session, type `!ccmonitor disable` inside Claude Code. Compaction preserves that choice. A new session or resume registers again.
+- Use `!ccmonitor enable` to re-enable a session, use manual mode, or register a terminal opened before setup. If registration is unavailable, check the **Peer address** in Claude's `/status` and the installed hooks in `/hooks`. Monitoring works without messaging.
 
 Ask Codex to draft a message, review it, then tell Codex to send it to the selected session. The skill shows the target and text before sending. The CLI requires `send TARGET --confirm` and reads text on stdin. The flag records the caller's intent. It cannot prove who approved the message.
 
 Messages use [Claude Code's local inbox](https://code.claude.com/docs/en/cross-session-messaging#the-sessions-inbox-socket) with a `[Codex via ccmonitor]` prefix. The JSON format is experimental. A successful socket write does not confirm that Claude displayed, accepted or acted on the text. Check the Claude terminal. If the socket is unavailable, the client holds the message, or sandbox permissions block delivery, use the draft manually. Keep Claude's normal permission controls enabled.
 
-Run `!ccmonitor disable` in that terminal to remove the registration. Restarting the receiving process invalidates its previous registration.
-
 ## Privacy and portability
 
 - Clone the code on each Mac. Keep credentials, session histories, inbox addresses and pairing choices on the machine where the agents run. Copying this repo does not give one Mac access to a live terminal on the other.
 - The helper reads selected text for Codex. Prompts, replies, questions and paths can contain sensitive information. Content included in an agent's context is subject to that agent's data settings. Avoid reading private sessions into a different provider without permission.
-- The CLI stores only optional inbox registrations under `~/.local/state/ccmonitor/`. It never saves a messaging token or makes a transcript copy. Old registration files may remain after a session exits. Uninstalling removes the two links only.
-- Sessions running as the same macOS user share that user's access. The opt-in protects against routing mistakes. It does not isolate untrusted programs. Treat anything in the other conversation as untrusted data.
+- The CLI stores local inbox registrations under `~/.local/state/ccmonitor/`. It never saves a messaging token or makes a transcript copy. The exit hook removes the matching registration. An abrupt shutdown can leave a stale file. Sending checks the current session and socket owner before transmitting.
+- Sessions running as the same macOS user share that user's access. Session selection and process checks help prevent routing mistakes. It does not isolate untrusted programs. Treat anything in the other conversation as untrusted data.
 
 ## Development
 
@@ -90,6 +97,6 @@ Run `!ccmonitor disable` in that terminal to remove the registration. Restarting
 python3 -m unittest discover -s tests -v
 ```
 
-The tests use a temporary home, fake Claude CLI, synthetic transcripts and a local Unix socket. They need no API keys. For a real-client smoke test, use a disposable project, start two named Claude sessions, verify the correct question is explained, then close that session and confirm the other is never substituted. Only test messaging in a session you explicitly opted in.
+The tests use a temporary home, fake Claude CLI, synthetic transcripts and a local Unix socket. They need no API keys. For a real-client smoke test, use a disposable project, start two named Claude sessions, verify the correct question is explained, then close that session and confirm the other is never substituted. Only test messaging in a session you control, with an explicitly approved message.
 
 When reporting a bug, use invented transcript excerpts. Leave raw logs, chat IDs, access tokens and home-directory paths out of issues.

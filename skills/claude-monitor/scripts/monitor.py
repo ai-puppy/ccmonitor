@@ -207,16 +207,17 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(prog="ccmonitor", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("hook", help="Handle a Claude Code session lifecycle event on stdin")
     sub.add_parser("list", help="List interactive sessions for this worktree")
     read = sub.add_parser("read", help="Read recent events for an exact target")
     read.add_argument("target")
     read.add_argument(
         "--limit", type=int, choices=range(1, 51), default=12, metavar="1..50"
     )
-    sub.add_parser("enable", help="Opt this Claude terminal into incoming messages")
-    sub.add_parser("disable", help="Remove this Claude terminal's opt-in")
+    sub.add_parser("enable", help="Register this Claude terminal manually")
+    sub.add_parser("disable", help="Remove this Claude terminal's registration")
     send = sub.add_parser(
-        "send", help="Send approved text from stdin to an opted-in target"
+        "send", help="Send approved text from stdin to a registered target"
     )
     send.add_argument("target")
     send.add_argument(
@@ -225,8 +226,17 @@ def main():
         action="store_true",
         help="Confirm the user authorized this message and destination",
     )
+    args = parser.parse_args()
+    if args.command == "hook":
+        # No output enters Claude's prompt. Missing inbox support, a malformed
+        # event or an unwritable registry must not block normal Claude startup.
+        try:
+            inbox.lifecycle(json.load(sys.stdin))
+        except (OSError, TypeError, ValueError):
+            pass
+        return 0
     try:
-        print(json.dumps(run(parser.parse_args()), indent=2))
+        print(json.dumps(run(args), indent=2))
     except (OSError, TypeError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"ccmonitor: {error}", file=sys.stderr)
         return 1

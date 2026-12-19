@@ -75,7 +75,115 @@ class MonitorTests(unittest.TestCase):
         if not ok:
             self.assertNotIn("Traceback", r.stderr)
             return r.stderr
+        if args[0] == "hook":
+            self.assertEqual((r.stdout, r.stderr), ("", ""))
+            return None
         return json.loads(r.stdout) if program == CLI else r.stdout
+
+    def hook(self, event="SessionStart", source="startup", **extra):
+        data = {"hook_event_name": event, "session_id": self.sid, "source": source}
+        self.invoke("hook", text=json.dumps({**data, **extra}))
+
+    def test_auto_registration_even_before_listing_and_quiet_exit(self):
+        self.listen()
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.env["CLAUDE_CODE_MESSAGING_TOKEN"] = "not-for-disk"
+        self.set_rows()
+        self.hook()
+        self.set_rows(self.row)
+        self.assertTrue(self.invoke("list")[0]["messaging"])
+        record = self.home / ".local/state/ccmonitor" / (self.sid + ".json")
+        self.assertEqual(
+            set(json.loads(record.read_text())), {"owner", "path", "identity"}
+        )
+        self.invoke("send", self.target, ok=False, text="No permission")
+        self.env.pop("CLAUDE_CODE_MESSAGING_SOCKET")
+        self.hook("SessionEnd")
+        self.assertFalse(record.exists())
+        self.assertFalse(self.invoke("list")[0]["messaging"])
+
+    def test_manual_disable_survives_compaction(self):
+        self.listen()
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        for source in ("startup", "resume", "fork", "clear"):
+            self.hook(source=source)
+            self.assertTrue(self.invoke("list")[0]["messaging"])
+            self.invoke("disable")
+            self.hook(source="compact")
+            self.assertFalse(self.invoke("list")[0]["messaging"])
+
+    def test_missing_inbox_and_unrelated_events_leave_no_registration(self):
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.hook()
+        self.listen()
+        self.hook(session_id=str(uuid4()))
+        self.hook(agent_id="child")
+        self.hook(event="UserPromptSubmit")
+        self.invoke("hook", text="malformed input")
+        self.env.pop("CLAUDE_PID")
+        self.hook()
+        self.assertFalse(self.invoke("list")[0]["messaging"])
+
+    def test_old_exit_does_not_unregister_new_process(self):
+        self.listen()
+        self.env["CLAUDE_PID"] = str(os.getpid())
+        self.hook()
+        self.env["CLAUDE_PID"] = str(os.getpid() + 1)
+        self.hook("SessionEnd")
+        self.assertTrue(self.invoke("list")[0]["messaging"])
+        self.set_rows(dict(self.row, pid=os.getpid() + 1))
+        self.assertFalse(self.invoke("list")[0]["messaging"])
+
+    def test_installer_merges_custom_profile_and_removes_only_its_hooks(self):
+        profile = self.home / "custom profile"
+        profile.mkdir()
+        self.env["CLAUDE_CONFIG_DIR"] = str(profile)
+        path = profile / "settings.json"
+        existing = {"type": "command", "command": "echo existing"}
+        cfg = {
+            "env": {"TEST": "kept"},
+            "hooks": {
+                "SessionStart": [{"hooks": [existing]}],
+                "Stop": [{"hooks": [existing]}],
+            },
+        }
+        path.write_text(json.dumps(cfg))
+        path.chmod(0o600)
+        self.invoke("install", program=SETUP)
+        first = path.read_bytes()
+        self.invoke("install", program=SETUP)
+        self.assertEqual(path.read_bytes(), first)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        updated = json.loads(first)
+        self.assertEqual(len(updated["hooks"]["SessionStart"]), 2)
+        self.assertEqual(len(updated["hooks"]["SessionEnd"]), 1)
+        self.assertFalse((self.home / ".claude/settings.json").exists())
+        updated["env"]["AFTER"] = "added later"
+        path.write_text(json.dumps(updated))
+        self.invoke("uninstall", program=SETUP)
+        cfg["env"]["AFTER"] = "added later"
+        self.assertEqual(json.loads(path.read_text()), cfg)
+
+    def test_manual_mode_and_refusal_to_clobber_settings(self):
+        path = self.home / ".claude/settings.json"
+        for bad in (
+            "{broken",
+            '{"hooks":false}',
+            '{"hooks": {}, "hooks": {}}',
+            '{"disableAllHooks":true}',
+        ):
+            path.write_text(bad)
+            self.invoke("install", program=SETUP, ok=False)
+            self.assertEqual(path.read_text(), bad)
+            self.assertFalse((self.home / ".local/bin/ccmonitor").exists())
+        path.write_text("{}")
+        self.invoke("install", "--manual", program=SETUP)
+        self.assertEqual(path.read_text(), "{}")
+        self.invoke("install", program=SETUP)
+        self.assertIn("SessionStart", path.read_text())
+        self.invoke("install", "--manual", program=SETUP)
+        self.assertEqual(json.loads(path.read_text()), {})
+        self.assertTrue((self.home / ".local/bin/ccmonitor").exists())
 
     def test_worktree_and_interactive_only(self):
         child = self.folder / "sub"

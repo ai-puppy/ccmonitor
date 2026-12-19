@@ -232,6 +232,32 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(rows[0]["waitingFor"], "input needed")
         self.assertFalse(rows[0]["messaging"])
 
+    def test_sandbox_empty_listing_is_inconclusive_and_cannot_send(self):
+        listener = self.listen()
+        self.invoke("enable")
+        self.set_rows()
+        self.assertEqual(self.invoke("list"), [])
+        self.env["CODEX_SANDBOX"] = "seatbelt"
+        for args in (
+            ("list",),
+            ("read", self.target),
+            ("send", self.target, "--confirm"),
+        ):
+            error = self.invoke(*args, text="Do not deliver", ok=False)
+            self.assertIn("Codex macOS sandbox", error)
+            self.assertIn("ccmonitor list", error)
+            self.assertIn("No message was sent", error)
+        listener.setblocking(False)
+        with self.assertRaises(BlockingIOError):
+            listener.accept()
+
+    def test_sandbox_still_filters_visible_sessions_by_worktree(self):
+        self.env["CODEX_SANDBOX"] = "seatbelt"
+        self.assertEqual(self.invoke("list")[0]["target"], self.target)
+        self.set_rows(dict(self.row, cwd=str(self.home)))
+        self.assertEqual(self.invoke("list"), [])
+        self.assertNotIn("sandbox", self.invoke("read", self.target, ok=False))
+
     def test_newer_session_does_not_replace_selected_one(self):
         other = dict(self.row, sessionId=str(uuid4()), startedAt=124)
         self.set_rows(other, self.row)

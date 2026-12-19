@@ -34,11 +34,21 @@ def sessions():
     result = subprocess.run(
         ["claude", "agents", "--json"], capture_output=True, timeout=12, check=False
     )
+    rows = None if result.returncode else json.loads(result.stdout)
+    # On macOS a blocked connection to Claude's local daemon can look like
+    # a successful empty inventory. Check before filtering by worktree.
+    sandboxed = os.environ.get("CODEX_SANDBOX") == "seatbelt"
+    if sandboxed and (result.returncode or rows == []):
+        raise ValueError(
+            "Could not verify live sessions in the Codex macOS sandbox. "
+            "It may block Claude's local session service. If Claude is open here, "
+            "request one-time approval for ~/.local/bin/ccmonitor list outside "
+            "the sandbox. No message was sent."
+        )
     if result.returncode:
         raise ValueError(
             "Cannot list sessions. Check 'claude agents --json' in this terminal."
         )
-    rows = json.loads(result.stdout)
     if not isinstance(rows, list):
         raise TypeError("Unexpected Claude session listing.")
     for row in rows:

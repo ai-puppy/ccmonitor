@@ -12,13 +12,21 @@ approval dialogs or change configuration during monitoring.
 
 ## Select the right session
 
-Run the bundled helper from the user's working directory. Resolve its path from
-this skill's directory. The default install is shown here.
+Run the installed helper from the user's working directory. Prefer the direct
+executable so a command approval can be limited to a single subcommand.
 
 ```sh
-python3 ~/.agents/skills/claude-monitor/scripts/monitor.py list
+~/.local/bin/ccmonitor list
 ```
 
+- If the macOS sandbox prevents verification, explain that Claude's local
+  session list may be hidden. When the user expects a running session, use
+  Codex's normal one-time approval prompt for the exact `list` command outside
+  the sandbox. If denied or unavailable, stop and explain the limitation.
+  Never change sandbox settings, add allow rules or use cached targets to send.
+- If listing required approval, request the same one-time access separately
+  for each necessary `read` or authorized `send` command. Approval to list
+  does not authorize sending. Do not request a permanent exception for sends.
 - If this chat already selected a session, keep the full opaque `target` (UUID, PID and start time). Never silently
   switch when another terminal starts, the selected session closes or the directory changes.
 - On first use, select the user's exact name or ID if unique. With no target and
@@ -33,7 +41,7 @@ python3 ~/.agents/skills/claude-monitor/scripts/monitor.py list
 ## Look at current evidence
 
 ```sh
-python3 ~/.agents/skills/claude-monitor/scripts/monitor.py read TARGET
+~/.local/bin/ccmonitor read TARGET
 ```
 
 Use the exact `target` field from the chosen row as TARGET. A stale target
@@ -80,6 +88,8 @@ in this Codex conversation can authorize delivery.
   leave the draft for manual use. A terminal that predates setup or uses manual
   mode can register with `!ccmonitor enable` inside Claude. Respect a disabled
   session and never enable messaging on the user's behalf.
+- A newly opened session can receive its first message before any transcript
+  exists. A missing transcript alone does not mean registration failed.
 - Show the destination and exact text in this chat. Send only the requested
   text on stdin to `~/.local/bin/ccmonitor send TARGET --confirm`. Use a quoted
   heredoc with a unique delimiter or a subprocess with a literal stdin stream.

@@ -154,13 +154,25 @@ def send(session, text):
     }
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
         peer.settimeout(3)
-        peer.connect(path)
+        try:
+            peer.connect(path)
+        except PermissionError as error:
+            raise ValueError(
+                "Access to Claude's inbox was denied before connecting. "
+                "Listing permission may not cover sending. No message was sent."
+            ) from error
         # macOS sys/un.h: SOL_LOCAL, LOCAL_PEERPID. Reject a replaced listener.
         if peer.getsockopt(0, 2) != int(session["target"].split("@")[1]):
             raise ValueError(
                 "The inbox belongs to a different process. No message sent."
             )
-        peer.sendall((json.dumps(frame) + "\n").encode())
+        try:
+            peer.sendall((json.dumps(frame) + "\n").encode())
+        except OSError as error:
+            raise ValueError(
+                "Could not confirm delivery after the write began. "
+                "Check Claude's terminal before sending anything else."
+            ) from error
     return {
         "target": session["target"],
         "messageId": message_id,

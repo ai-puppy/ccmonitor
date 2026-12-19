@@ -66,6 +66,16 @@ A timed watch is a series of checks during an active Codex turn. It can use mode
 
 To troubleshoot, run `ccmonitor list` and then `ccmonitor read 'TARGET'` using the complete `target` value returned by the list. If the CLI is outside your PATH, use `~/.local/bin/ccmonitor`. Check both terminals use the same Claude profile. A new session may need its first prompt before it appears.
 
+### Claude is open but Codex asks about the sandbox
+
+On macOS, the [Codex sandbox](https://learn.chatgpt.com/docs/agent-approvals-security) can block the local connection that Claude uses to list sessions. Even a registered session can be invisible. A prompt for `ccmonitor list` means Codex is still finding the terminal.
+
+1. Review the command. If it is just `~/.local/bin/ccmonitor list` and your policy allows it, choose **Yes, proceed** to allow that lookup once.
+2. Look for your project and `"messaging": true`. An empty conversation is fine. You can also check with `ccmonitor list` from a regular terminal in the same project.
+3. Reading or sending can require separate approval. For a send, check the target and message before approving. If delivery is uncertain, check Claude's terminal to avoid a duplicate.
+
+Keep the sandbox enabled. If your work Mac disallows the command, paste the draft into Claude yourself.
+
 ### How Codex can search Claude history
 
 When you opt in, the installer uses the Atuin CLI on your PATH or runs `brew install atuin` if it is missing. It runs **`atuin threads setup codex`**. After restarting Codex, check `/mcp` for Atuin.

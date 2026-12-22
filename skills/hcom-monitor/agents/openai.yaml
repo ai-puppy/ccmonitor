@@ -1,0 +1,3 @@
+interface:
+  display_name: "hcom Monitor"
+  short_description: "Review Claude Code work and send corrections via hcom"
